@@ -170,18 +170,24 @@ public final class PvpModeSeriesTest {
             try { server.serve(); } catch (IOException ignored) { }
         });
         thread.start();
-        try (PvpClient host = new PvpClient("127.0.0.1", server.getPort(), "017");
-             PvpClient guest = new PvpClient("127.0.0.1", server.getPort(), "017")) {
-            await(() -> host.getState() != null && guest.getState() != null
-                    && host.getState().players == 2, "Host and guest share a room");
-            guest.setInput(PvpMatch.AUGMENT);
-            Thread.sleep(200);
-            check(guest.getState().mode == PvpMatch.NORMAL, "Guest input does not change the mode");
-            host.setInput(PvpMatch.AUGMENT);
-            await(() -> guest.getState().mode == PvpMatch.AUGMENT_MODE, "Guest sees the host's mode");
-            host.setInput(PvpMatch.READY | PvpMatch.AUGMENT); guest.setInput(PvpMatch.READY);
-            await(() -> guest.getState().phase == PvpMatch.PLAYING
-                    && guest.getState().mode == PvpMatch.AUGMENT_MODE, "Match starts in the chosen mode");
+        // PvpClient connects on its own thread, so the first client created is not always player 0.
+        // Wait for the host to be seated before creating the guest, otherwise the "guest" can end up as the host.
+        try (PvpClient host = new PvpClient("127.0.0.1", server.getPort(), "017")) {
+            await(() -> host.getState() != null, "Host connects first");
+            check(host.getPlayer() == 0, "The first client to connect is the host");
+            try (PvpClient guest = new PvpClient("127.0.0.1", server.getPort(), "017")) {
+                await(() -> guest.getState() != null && host.getState().players == 2,
+                        "Host and guest share a room");
+                check(guest.getPlayer() == 1, "The second client to connect is the guest");
+                guest.setInput(PvpMatch.AUGMENT);
+                Thread.sleep(200);
+                check(guest.getState().mode == PvpMatch.NORMAL, "Guest input does not change the mode");
+                host.setInput(PvpMatch.AUGMENT);
+                await(() -> guest.getState().mode == PvpMatch.AUGMENT_MODE, "Guest sees the host's mode");
+                host.setInput(PvpMatch.READY | PvpMatch.AUGMENT); guest.setInput(PvpMatch.READY);
+                await(() -> guest.getState().phase == PvpMatch.PLAYING
+                        && guest.getState().mode == PvpMatch.AUGMENT_MODE, "Match starts in the chosen mode");
+            }
         } finally {
             server.close(); thread.join(3000);
         }
