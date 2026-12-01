@@ -68,9 +68,14 @@ public final class PvpMatch {
         int[] inputs = {input0, input1};
         if (phase == FINISHED) return;
         if (phase == WAITING) {
+            boolean hostWasReady = ready[0];
             for (int p = 0; p < 2; p++) ready[p] = (inputs[p] & READY) != 0;
-            // The host chooses the mode; it is locked as soon as the host is ready.
-            if (!ready[0]) mode = (input0 & AUGMENT) != 0 ? AUGMENT_MODE : NORMAL;
+            // The host chooses the mode; it is locked once the host was ready on an earlier tick.
+            // The tick that sets READY can still carry the choice, so READY|AUGMENT keeps Augment.
+            if (!hostWasReady) {
+                if ((input0 & AUGMENT) != 0) mode = AUGMENT_MODE;
+                else if ((input0 & READY) == 0) mode = NORMAL;
+            }
             if (ready[0] && ready[1]) phase = COUNTDOWN;
             return;
         }
